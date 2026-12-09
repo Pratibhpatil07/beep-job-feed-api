@@ -1,12 +1,24 @@
-# job-feed-starter (practice repo for a hiring task)
+# Beep Job Feed API
 
-A small Python job feed. `jobfeed/feed.py` cleans `data/jobs.json` (325 fictional posts) into a fresher-only feed.
-The original three bugs are fixed. The backend track in `ISSUE.md` provides a
-read-only FastAPI search service; no database is required.
+[![Tests](https://github.com/Pratibhpatil07/beep-job-feed-api/actions/workflows/tests.yml/badge.svg)](https://github.com/Pratibhpatil07/beep-job-feed-api/actions/workflows/tests.yml)
+
+A read-only FastAPI service for searching 325 fictional job posts, with city,
+title and fresher eligibility filters. No database is required.
+
+## Live deployment
+
+- [Swagger UI](https://beep-job-feed-api-ajjb.onrender.com/docs)
+- [Live API](https://beep-job-feed-api-ajjb.onrender.com/jobs)
+- [Search example: Pune analyst jobs](https://beep-job-feed-api-ajjb.onrender.com/jobs?city=Pune&q=analyst)
+
+The Render free-tier service can have cold-start delays after inactivity; allow
+the first request time to complete. The supplied jobs are fictional, not live
+vacancies. Title search uses case-insensitive substring matching with whitespace
+normalization, not semantic search.
 
 ## Run locally
 
-From `job-feed-starter`, create and activate a virtual environment (Python 3.13.12 tested):
+From the repository root, create and activate a virtual environment (tested with Python 3.13.12):
 
 ```powershell
 python -m venv .venv
@@ -19,17 +31,32 @@ python -m uvicorn jobfeed.api:app --reload
 For runtime dependencies alone, install `requirements.txt`. Development requirements
 add pytest and HTTPX2 for FastAPI TestClient tests. Direct dependencies are pinned;
 `constraints.txt` pins the tested transitive versions and is automatically applied
-through `requirements.txt`. Tested versions: FastAPI 0.165.2, Starlette 1.10.0,
-Uvicorn 0.56.0, pytest 9.2.0 and HTTPX2 2.18.1. Existing environments that still
-contain the old test transport can remove its unused packages with
-`python -m pip uninstall httpx httpcore certifi`. A fresh environment installs only
-the supported HTTPX2 transport. On macOS/Linux, activate with
+through `requirements.txt`. On macOS/Linux, activate with
 `source .venv/bin/activate` instead of the PowerShell activation command.
 
 Open Swagger UI at http://127.0.0.1:8000/docs or the schema at
 http://127.0.0.1:8000/openapi.json. The server binds to localhost by default.
 The API resolves `data/jobs.json` from its module location, independent of the
 working directory; run the commands above from the project so Python can import it.
+
+## Project structure
+
+```text
+job-feed-starter/
+  .github/workflows/tests.yml  # Ubuntu CI: install, pip check, tests
+  data/jobs.json               # Original fictional dataset
+  jobfeed/
+    __init__.py
+    feed.py                   # Cleaning, eligibility, deduplication, search
+    api.py                    # FastAPI GET /jobs and Swagger UI
+  tests/                      # Original tests and added regression/API tests
+  requirements.txt            # Runtime dependencies; includes constraints
+  requirements-dev.txt        # Runtime plus test dependencies
+  constraints.txt             # Tested dependency version pins
+  ISSUE.md                    # Assessment requirements
+  NOTES.md                    # Change notes (maximum 10 lines)
+  README.md
+```
 
 ## API contract
 
@@ -86,10 +113,9 @@ The JSON file is read on every request; no cache or shared mutable dataset exist
 The existing identity rule is normalized company + title + canonical city. It
 ignores URL differences, including tracking parameters. The first record wins
 before filtering or sorting, even if a later duplicate has a newer date or
-different experience. This intentionally preserves the original feed policy.
-There are 28 groups with conflicting eligibility; filtering before deduplication
-would instead yield 176 fresher jobs. Separate vacancies sharing that identity
-also collapse under the original rule. Equal dates retain input order.
+different experience. There are 28 duplicate groups with conflicting eligibility;
+filtering before deduplication would instead yield 176 fresher jobs. Separate
+vacancies sharing that identity also collapse. Equal dates retain input order.
 
 `posted_on` values are assumed to be valid zero-padded ISO `YYYY-MM-DD` date
 strings, as in the supplied dataset. Date values are not independently validated;
@@ -100,24 +126,27 @@ Returned dictionaries are shallow copies, sufficient for the flat string schema.
 Experience parsing supports the integer-year vocabulary present in the supplied
 dataset, including its fresher/internship keywords. Fractional years and
 month-based experience formats are outside the supported input contract.
-Deduplication preserves the first record and occurs before eligibility filtering.
 
 For n records and m matching unique records, time is O(n + m log m) and additional
 space is O(n), treating field lengths as bounded. Each HTTP request also reads and
 parses the O(n) JSON file. This suits the supplied 325-record dataset; pagination,
-indexes and persistent storage are outside this assessment's scope.
+indexes and persistent storage are not implemented.
 
 ## Verification
 
-The original three tests passed before backend changes. After implementation,
-all 33 tests passed (3 original, 30 new); `pip check` found no dependency conflicts.
-Separate search and API tests cover filters, aliases, duplicate policy, ordering,
-empty results, non-mutation, validation, docs and working-directory independence.
-A real Uvicorn smoke test returned HTTP 200 for `/jobs?city=Pune&q=analyst` and
-`/docs`. Original tests and dataset are unchanged.
+- 33 automated tests passed locally (3 original, 30 added) with warnings treated
+  as errors. Coverage includes filters, aliases, duplicate policy, ordering, empty
+  results, non-mutation, validation, docs and working-directory independence.
+- `python -m pip check` found no dependency conflicts. An offline installation
+  dry run confirmed the installed development requirements were satisfied.
+- Recorded GitHub Actions result: passed on Ubuntu in 16 seconds. The workflow
+  installs dependencies, runs `pip check`, and runs tests.
+- Recorded deployment verification: local and deployed APIs returned HTTP 200
+  and the same Pune Data Analyst record (`J156`) for `/jobs?city=Pune&q=analyst`.
+  This is a historical result; a later connection attempt was unsuccessful.
+- Local empty-result verification returned HTTP 200 with `[]`. A previous
+  Uvicorn smoke test returned HTTP 200 for the Pune analyst query and `/docs`.
 
-The same pinned set was installed and tested in a separate clean virtual
-environment on Windows/Python 3.13.12. HTTPX2 replaces Starlette's deprecated
-HTTPX fallback; all tests pass with warnings treated as errors, without warning
-suppression. No existing application dependencies were upgraded. The API itself
-does not use an HTTP client.
+The pinned dependencies were also tested in a clean Windows/Python 3.13.12
+environment. Tests use HTTPX2 instead of Starlette's deprecated HTTPX fallback.
+Original tests and dataset are unchanged.

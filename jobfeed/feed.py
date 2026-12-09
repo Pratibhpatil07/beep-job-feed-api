@@ -1,4 +1,4 @@
-"""Tiny job feed for freshers. Read data/jobs.json, clean it, and filter it."""
+"""Load, normalize and filter job posts for freshers."""
 import json, re
 from collections.abc import Iterable
 
@@ -21,7 +21,7 @@ def min_years(experience):
     return min(map(int, nums)) if nums else None
 
 def is_fresher(job):
-    """A post is for freshers if it accepts 0 or 1 years."""
+    """A post is for freshers if its minimum experience is at most one year."""
     y = min_years(job["experience"])
     return y is not None and y <= 1
 
@@ -49,7 +49,7 @@ def search(
     role_contains: str | None = None,
     fresher_only: bool = True,
 ) -> list[dict[str, str]]:
-    """Search first-wins unique jobs; return copies sorted by ISO date descending.
+    """Search deduplicated jobs and return copies sorted newest first.
 
     Blank filters are ignored. City matching is exact after alias normalization;
     title matching is a literal substring with normalized whitespace and case.
